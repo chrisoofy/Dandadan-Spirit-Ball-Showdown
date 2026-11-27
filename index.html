@@ -37,7 +37,7 @@ button,select,input{font:inherit}button{cursor:pointer}.app-shell{max-width:1500
         <div class="setup-card settings-card">
           <div class="section-heading"><span>02 / MATCH SETTINGS</span><small>Make it yours</small></div>
           <label>Battle format<select id="modeSelect"><option value="1v1">1 vs 1 — Duel</option><option value="2v2">2 vs 2 — Team Clash</option><option value="ffa">4-way — Free for All</option></select></label>
-          <div class="matchup-picker"><div class="matchup-title">CHOOSE THE MATCHUP</div><p class="matchup-help">Pick exactly who fights. Each fighter can only be assigned once.</p><div id="matchupSlots" class="matchup-slots"></div></div>
+          <div class="matchup-picker"><div class="matchup-title">CHOOSE THE MATCHUP</div><p class="matchup-help">Pick any fighter for every slot. Duplicate picks are allowed, so mirror matches are possible.</p><div id="matchupSlots" class="matchup-slots"></div></div>
           <label>Starting health <div class="range-row"><input id="healthInput" type="range" min="100" max="400" step="50" value="200"><output id="healthOut">200 HP</output></div></label>
           <label>Battle speed<select id="speedSelect"><option value="1">Normal</option><option value="1.35">Fast</option><option value="0.75">Chill</option></select></label>
           <label>Arena<select id="arenaSelect"><option value="neon">Neon Shrine</option><option value="school">Midnight School</option><option value="cosmic">Cosmic Rift</option></select></label>
@@ -98,15 +98,12 @@ function renderMatchupSlots(){
   const select=document.createElement("select");select.dataset.slot=String(i);select.setAttribute("aria-label",labels[i]);
   FIGHTERS.forEach(f=>{const option=document.createElement("option");option.value=f.id;option.textContent=f.name;select.appendChild(option)});
   select.value=defaults[i]||FIGHTERS[i].id;
-  select.addEventListener("change",()=>{syncMatchupSelection();renderSelection();refreshMatchupOptions()});
+  select.addEventListener("change",()=>{syncMatchupSelection();renderSelection()});
   label.appendChild(select);wrap.appendChild(label);slots.appendChild(wrap);
  }
- syncMatchupSelection();refreshMatchupOptions();renderSelection();
+ syncMatchupSelection();renderSelection();
 }
-function refreshMatchupOptions(){
- const selects=[...$("matchupSlots").querySelectorAll("select")];
- selects.forEach(current=>{const used=new Set(selects.filter(s=>s!==current).map(s=>s.value));[...current.options].forEach(o=>{o.disabled=used.has(o.value)})});
-}
+function refreshMatchupOptions(){ /* Duplicate fighter selections are intentionally allowed. */ }
 function syncMatchupSelection(){
  const values=[...$("matchupSlots").querySelectorAll("select")].map(s=>s.value);
  selected=new Set(values);if(mode==="2v2"||mode==="ffa")lineup=[...values,...lineup.slice(values.length)];
@@ -116,16 +113,18 @@ $("healthInput").addEventListener("input",e=>$("healthOut").textContent=e.target
 $("soundBtn").addEventListener("click",()=>{sound=!sound;$("soundBtn").textContent="♫ SOUND: "+(sound?"ON":"OFF");$("soundBtn").setAttribute("aria-pressed",String(sound));if(sound)beep(440,.05)});
 
 function createFighter(def,index,health){
- const angle=(Math.PI*2*index/selected.size)-Math.PI/2;
+ const fighterCount=mode==="1v1"?2:4;
+ const angle=(Math.PI*2*index/fighterCount)-Math.PI/2;
  return {...def,x:550+Math.cos(angle)*245,y:310+Math.sin(angle)*190,vx:(Math.random()-.5)*3,vy:(Math.random()-.5)*3,r:def.id==="okarun"?44:29,hp:health,maxHp:health,rotation:Math.random()*6.28,spin:0.09,attackCd:0,specialCd:def.id==="momo"?999:def.id==="aira"?8:def.id==="jiji"?2.5:1.1,flash:0,alive:true,damageDone:0,hits:0,team:mode==="2v2"?(index<2?0:1):index,knock:0,charge:0,dashCharges:2,bound:0};
 }
 function startBattle(){
  cancelAnimationFrame(raf);clearTimeout(countdownTimer);battleToken++;const token=battleToken;
  running=false;matchNumber++;mode=$("modeSelect").value;syncMatchupSelection();
  const required=mode==="1v1"?2:4;
- if(selected.size!==required){announce("Choose a different fighter for every slot.");return}
+ const slotValues=[...$("matchupSlots").querySelectorAll("select")].map(s=>s.value);
+ if(slotValues.length!==required||slotValues.some(id=>!FIGHTERS.some(f=>f.id===id))){announce("Please fill every fighter slot.");return}
  speed=Number($("speedSelect").value);arenaStyle=$("arenaSelect").value;over=false;paused=false;elapsed=0;particles=[];floating=[];projectiles=[];binds=[];
- const health=Number($("healthInput").value), roster=[...selected].map(id=>FIGHTERS.find(f=>f.id===id));
+ const health=Number($("healthInput").value), roster=slotValues.map(id=>FIGHTERS.find(f=>f.id===id));
  if(roster.length!==required||roster.some(f=>!f)){announce("Please fill every fighter slot.");return}
  fighters=roster.map((f,i)=>createFighter(f,i,health));
  $("setupPanel").classList.add("hidden");$("battlePanel").classList.remove("hidden");$("resultOverlay").classList.add("hidden");$("countdown").classList.remove("hidden");$("pauseBtn").textContent="Ⅱ PAUSE";
